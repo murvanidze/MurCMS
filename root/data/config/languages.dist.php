@@ -11,6 +11,8 @@ return [
     'available' => ['ru', 'ro', 'en', 'uk'],
     'enabled' => ['ru', 'ro'],
     'structure' => 'flexible',
+    // Optional Open Graph locales, e.g. 'ru' => 'ru_RU', 'ro' => 'ro_RO'.
+    'locales' => [],
     'labels' => [
         'ru' => 'RU',
         'ro' => 'RO',

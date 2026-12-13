@@ -123,11 +123,29 @@ function Copy-PackFile {
 
 function New-PackZip {
     param(
-        [Parameter(Mandatory = $true)]$Paths
+        [Parameter(Mandatory = $true)]$Paths,
+        [Nullable[DateTimeOffset]]$Timestamp
     )
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($Paths.PackDir, $Paths.ZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+    if ($null -eq $Timestamp) {
+        [IO.Compression.ZipFile]::CreateFromDirectory($Paths.PackDir, $Paths.ZipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
+        return
+    }
+
+    [string[]]$files = @(Get-ChildItem -LiteralPath $Paths.PackDir -Recurse -File -Force |
+        ForEach-Object { [IO.Path]::GetRelativePath($Paths.PackDir, $_.FullName).Replace('\', '/') })
+    [Array]::Sort($files, [StringComparer]::Ordinal)
+    $zip = [IO.Compression.ZipFile]::Open($Paths.ZipPath, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in $files) {
+            $source = Join-Path $Paths.PackDir $file
+            $entry = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $source, $file, [IO.Compression.CompressionLevel]::Optimal)
+            $entry.LastWriteTime = $Timestamp.ToUniversalTime()
+        }
+    } finally {
+        $zip.Dispose()
+    }
 }
 
 function Test-StandardPackageFile {

@@ -7,6 +7,7 @@ if (!defined('MUR_CMS_BOOTSTRAPPED')) {
 }
 
 return [
+    'open_graph' => ['image' => ''],
     'sitemap' => [
         'enabled' => true,
         'include_home' => true,

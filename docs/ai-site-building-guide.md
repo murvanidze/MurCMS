@@ -319,6 +319,7 @@ page:contacts | Контакты | | | |
 system-head
 system-body-start
 system-header-before
+system-header-actions
 system-header-after
 system-main-before
 system-body-end
@@ -331,6 +332,12 @@ system-main-after
 
 Используй их для аналитики, verification tags, баннеров и общих вставок. Не
 редактируй `Renderer` ради кода, который уже помещается в системный snippet.
+`system-header-actions` — универсальная позиция внутри штатной шапки для
+независимых ссылок `tel:`/HTTPS и других действий. Не помещай такие ссылки в
+`brand_html`, который уже обёрнут ссылкой на главную. Если включены ровно два
+языка, в Template Manager можно опционально включить `language_switch_direct`.
+Не дублируй штатное меню для сценария no-JS: default обеспечивает доступ к
+ссылкам до инициализации menu.js.
 
 PHP snippets допустимы только для доверенного кода. Если PHP не нужен, отключи
 `allow_php`. Никогда не вставляй в snippet непроверенный пользовательский ввод.
@@ -440,6 +447,17 @@ footer, домашние блоки и интерфейсные компонен
 не нужны. Правила схемы, необходимые для первого экрана, помещай в
 `critical.css`, остальные — в `theme.css`. Не используй отложенную загрузку
 layout CSS через `media=print`.
+
+При создании темы для штатного `default` не копируй и не подменяй базовую реализацию меню
+ради оформления. Сохраняй семантику `.is-menu-ready` / `.is-menu-open` / `.is-language-open`,
+не скрывай fallback-ссылки, не используй фиксированные `site-submenu-*` ID и `nth-child`
+для позиционирования header. Для `.language-toggle` учитывай как button, так и прямую ссылку
+`.language-direct`. Телефоны/CTA внутри шапки размещай через `system-header-actions` (при
+активном Snippets) или `layout.header_actions`; не вкладывай самостоятельный `<a>` в brand_html.
+При добавлении действия проверь header grid с непустой/пустой позицией, длинным логотипом,
+2/3+ языками и 320 px. Не меняй штатный breakpoint 760 px только в CSS, если от него зависит JS.
+Существующие темы не удаляй и не заменяй при update; сравни реальные локальные файлы перед merge.
+См. [контракт цветовых схем](current-reference.md).
 
 Базовая иконка CMS находится в `root/murcms/assets/site-icon.svg`. Default
 template использует её в HTML-brand и как fallback favicon. Favicon конкретного

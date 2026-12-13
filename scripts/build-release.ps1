@@ -7,6 +7,9 @@ $dirty = @(& git -C $RepoRoot status --porcelain)
 if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) { throw 'Commit all release changes before building from a clean checkout.' }
 $commitHash = (& git -C $RepoRoot rev-parse --verify "$Commit^{commit}").Trim()
 if ($LASTEXITCODE -ne 0 -or $commitHash -notmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit.' }
+$commitTime = & git -C $RepoRoot show -s --format=%ct $commitHash
+if ($LASTEXITCODE -ne 0 -or $commitTime -notmatch '^\d+$') { throw 'Cannot read release commit timestamp.' }
+$packageTimestamp = [DateTimeOffset]::FromUnixTimeSeconds([long]$commitTime)
 $sourcePaths = Get-PackPaths -RepoRoot $RepoRoot -PackName ('release-source-' + $commitHash.Substring(0, 12))
 Reset-PackDirectory -Paths $sourcePaths
 & git -C $RepoRoot archive --format=zip "--output=$($sourcePaths.ZipPath)" $commitHash
@@ -19,8 +22,8 @@ $version = Get-MurCmsVersion -RepoRoot $snapshot
 $outputPaths = Get-PackPaths -RepoRoot $RepoRoot -PackName "release-$version"
 New-Item -ItemType Directory -Path $outputPaths.PackDir -Force | Out-Null
 
-& (Join-Path $snapshot 'scripts/build-root-pack.ps1')
-& (Join-Path $snapshot 'scripts/build-update-pack.ps1')
+& (Join-Path $snapshot 'scripts/build-root-pack.ps1') -PackageTimestamp $packageTimestamp
+& (Join-Path $snapshot 'scripts/build-update-pack.ps1') -PackageTimestamp $packageTimestamp
 $packageNames = [Collections.Generic.List[string]]::new()
 $packageNames.Add("MurCMS-$version-root")
 $packageNames.Add("MurCMS-$version-update")
@@ -35,13 +38,13 @@ foreach ($definition in @(@('murtext', 'MurText'), @('banerina', 'Banerina'))) {
         $_.StartsWith("root/murcms/plugins/$id/") -or $_.StartsWith("root/murcms/assets/plugins/$id/") -or $_ -eq "root/data/config/$id.dist.php"
     }) { Copy-PackFile -RepoRoot $snapshot -PackDir $paths.PackDir -SourceRelativePath $file }
     "# $name $($info.version) update`n`nCopy the contents of root/ over the site's document root after backup and staging. Preserve runtime data/config/$id.php. Enable the plugin through plugin management if needed. See docs/releases/$version.md in docs.zip.`n" | Set-Content -LiteralPath (Join-Path $paths.PackDir 'UPDATE-INSTRUCTIONS.md') -Encoding UTF8
-    New-PackZip -Paths $paths
+    New-PackZip -Paths $paths -Timestamp $packageTimestamp
     $packageNames.Add($packName)
 }
 $docsPaths = Get-PackPaths -RepoRoot $snapshot -PackName 'docs'
 Reset-PackDirectory -Paths $docsPaths
 foreach ($file in Get-RepositoryFiles -RepoRoot $snapshot -Scope 'docs') { Copy-PackFile -RepoRoot $snapshot -PackDir $docsPaths.PackDir -SourceRelativePath $file }
-New-PackZip -Paths $docsPaths
+New-PackZip -Paths $docsPaths -Timestamp $packageTimestamp
 $packageNames.Add('docs')
 
 foreach ($name in $packageNames) {

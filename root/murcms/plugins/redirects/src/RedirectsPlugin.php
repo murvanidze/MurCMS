@@ -10,6 +10,7 @@ if (!defined('MUR_CMS_BOOTSTRAPPED')) {
 
 use Mur\Admin\AdminUserManager;
 use Mur\Core\PluginContext;
+use Mur\Core\PublicUrl;
 
 final class RedirectsPlugin
 {
@@ -27,6 +28,7 @@ final class RedirectsPlugin
     {
         $this->context->hooks->add('route.public', [$this, 'publicRoute'], 1);
         $this->context->hooks->add('route.not_found', [$this, 'notFoundRoute'], 1);
+        $this->context->hooks->add('route.canonical_redirect', [$this, 'allowCanonicalRedirect']);
         $this->context->hooks->add('admin.menu', [$this, 'adminMenu']);
         $this->context->registerAdminRoute([
             'path' => '/admin/plugin/redirects',
@@ -47,6 +49,46 @@ final class RedirectsPlugin
         $this->redirectIfMatched((string) ($this->config['not_found_rules'] ?? ''), $routeContext);
 
         return $html;
+    }
+
+    /** Preserve an explicit rule without introducing a new two-way redirect loop. */
+    public function allowCanonicalRedirect(bool $allowed, array $context): bool
+    {
+        if (!$allowed) {
+            return false;
+        }
+        $location = (string) ($context['location'] ?? '');
+        $requestUri = (string) ($context['request_uri'] ?? '');
+        $path = PublicUrl::requestPath($location);
+        // Core home/service routes do not run active Redirects rules.
+        if ($path === null || in_array($path, ['/', '/robots.txt', '/sitemap.xml'], true)) {
+            return true;
+        }
+        foreach ($this->context->languages['enabled'] as $language) {
+            if ($path === PublicUrl::home((string) $language)) {
+                return true;
+            }
+        }
+        $host = $this->requestHost();
+        $match = $this->matchRules((string) ($this->config['rules'] ?? ''), $location, $host);
+        if ($match === null || $this->isLoop($match['location'], $location, $host)) {
+            return true;
+        }
+        $target = (string) $match['location'];
+        $parts = parse_url($target);
+        if (!is_array($parts)) {
+            return true;
+        }
+        if (isset($parts['host'])) {
+            $origin = strtolower((string) ($parts['scheme'] ?? '')) . '://' . strtolower((string) $parts['host']);
+            if (!in_array($origin, [$this->baseOrigin($host), $this->siteOrigin()], true)) {
+                return true;
+            }
+        } elseif (!str_starts_with($target, '/') || str_starts_with($target, '//')) {
+            return true;
+        }
+        // Compare paths, not query strings: a rule can replace query parameters.
+        return ($parts['path'] ?? '/') !== PublicUrl::requestPath($requestUri);
     }
 
     public function adminMenu(array $items): array

@@ -5,6 +5,9 @@ namespace Mur\Templates;
 
 use Mur\Core\Document;
 use Mur\Core\FrontendTemplate;
+use Mur\Core\PublicUrl;
+use Mur\Core\PublicI18n;
+use Mur\Core\OpenGraph;
 use Mur\Core\TemplateContext;
 
 if (!defined('MUR_CMS_BOOTSTRAPPED')) {
@@ -25,6 +28,7 @@ final class DefaultTemplate implements FrontendTemplate
             'show_breadcrumbs' => true,
             'show_page_summary' => true,
             'load_menu_js' => true,
+            'language_switch_direct' => false,
             'footer_blocks' => true,
             'footer_menu_enabled' => false,
             'footer_menu_name' => 'footer',
@@ -80,16 +84,23 @@ final class DefaultTemplate implements FrontendTemplate
         array $meta,
         ?array $pagination = null,
     ): string {
-        $currentPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+        $currentPath = PublicUrl::requestPath((string) ($_SERVER['REQUEST_URI'] ?? '/')) ?? '/';
         $title = trim((string) $meta['title']);
         $description = trim((string) $meta['description']);
-        $canonicalPath = $currentPath;
-        if (($pagination['page'] ?? 1) > 1) {
-            $canonicalPath .= '?page=' . (int) $pagination['page'];
-        }
-        $canonical = rtrim((string) $this->context->site['base_url'], '/') . $canonicalPath;
+        $routeType = $meta['route_type'] ?? ($document instanceof Document ? 'document' : 'virtual');
+        $canonicalPath = array_key_exists('canonical_path', $meta)
+            ? $meta['canonical_path']
+            : ($document instanceof Document ? PublicUrl::document($document) : $currentPath);
+        $canonical = $canonicalPath !== null && $routeType !== 'not_found'
+            ? rtrim((string) $this->context->site['base_url'], '/') . PublicUrl::withPagination($canonicalPath, $pagination)
+            : '';
+        $canonicalLink = $canonical !== '' ? '<link rel="canonical" href="' . mur_escape($canonical) . '">' : '';
+        $ogUrl = $canonical !== '' ? '<meta property="og:url" content="' . mur_escape($canonical) . '">' : '';
 
-        $alternateLinks = $this->alternateLinks($language, $document);
+        // A virtual route or a paginated result has no proven translation mapping.
+        $alternateLinks = in_array($routeType, ['home', 'document'], true) && (int) ($pagination['page'] ?? 1) <= 1
+            ? $this->alternateLinks($language, $document)
+            : '';
         $languageSwitcher = $this->languageSwitcher($language, $document);
         $menu = $this->context->menu->render($language, 'main', $currentPath);
         $context = [
@@ -103,8 +114,11 @@ final class DefaultTemplate implements FrontendTemplate
         ];
         $footer = $this->footer($language, $context);
         $head = $this->context->hooks->render('layout.head', $context);
+        $openGraph = OpenGraph::render($meta['open_graph'] ?? [], $head);
         $bodyStart = $this->context->hooks->render('layout.body_start', $context);
         $headerBefore = $this->context->hooks->render('layout.header_before', $context);
+        $actions = $this->context->hooks->render('layout.header_actions', $context);
+        $headerActions = trim($actions) !== '' ? '<div class="header-actions">' . $actions . '</div>' : '';
         $headerAfter = $this->context->hooks->render('layout.header_after', $context);
         $mainBefore = $this->context->hooks->render('layout.main_before', $context);
         $mainAfter = $this->context->hooks->render('layout.main_after', $context);
@@ -140,12 +154,13 @@ final class DefaultTemplate implements FrontendTemplate
   ' . mur_favicon_link($this->context->site, 'frontend') . '
   <title>' . mur_escape($title) . '</title>
   <meta name="description" content="' . mur_escape($description) . '">
-  <link rel="canonical" href="' . mur_escape($canonical) . '">
+  ' . $canonicalLink . '
   ' . $alternateLinks . '
   <meta property="og:title" content="' . mur_escape($title) . '">
   <meta property="og:description" content="' . mur_escape($description) . '">
-  <meta property="og:url" content="' . mur_escape($canonical) . '">
+  ' . $ogUrl . '
   <meta property="og:type" content="' . ($isArticle ? 'article' : 'website') . '">
+  ' . $openGraph . '
   ' . $articleMeta . '
   ' . $this->criticalCss() . '
   <link rel="stylesheet" href="' . mur_escape($this->assetUrl('app.css')) . '">
@@ -155,15 +170,16 @@ final class DefaultTemplate implements FrontendTemplate
 </head>
 <body class="' . mur_escape($bodyClass) . '" style="' . mur_escape($bodyStyle) . '">
   ' . $bodyStart . '
-  <a class="skip-link" href="#main">Skip to content</a>
+  <a class="skip-link" href="#main">' . $this->label($language, 'skip') . '</a>
   ' . $headerBefore . '
-  <header class="site-header">
+  <header class="site-header' . ($headerActions !== '' ? ' has-header-actions' : '') . '">
     ' . $this->brand($language) . '
-    <button class="site-menu-toggle" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="Open menu">
+    ' . ($menu !== '' ? '<button class="site-menu-toggle" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="' . $this->label($language, 'open_menu') . '" data-label-open="' . $this->label($language, 'open_menu') . '" data-label-close="' . $this->label($language, 'close_menu') . '">
       <svg class="icon" aria-hidden="true" focusable="false"><use href="' . mur_escape($this->assetUrl('icons.svg')) . '#menu"></use></svg>
-    </button>
-    <nav id="site-nav" class="site-nav" aria-label="Main menu">' . $menu . '</nav>
-    <nav class="language-nav" aria-label="Languages">' . $languageSwitcher . '</nav>
+    </button>' : '') . '
+    <nav id="site-nav" class="site-nav" aria-label="' . $this->label($language, 'main_menu') . '">' . $menu . '</nav>
+    ' . $headerActions . '
+    ' . ($languageSwitcher !== '' ? '<nav class="language-nav" aria-label="' . $this->label($language, 'languages') . '">' . $languageSwitcher . '</nav>' : '') . '
   </header>
   ' . $headerAfter . '
   ' . $mainBefore . '
@@ -234,7 +250,7 @@ final class DefaultTemplate implements FrontendTemplate
     private function footerMenu(string $language, string $name, array $context): string
     {
         $menu = $this->context->menu->render($language, $name, (string) ($context['current_path'] ?? '/'));
-        return $menu !== '' ? '<nav class="footer-menu" aria-label="Footer menu">' . $menu . '</nav>' : '';
+        return $menu !== '' ? '<nav class="footer-menu" aria-label="' . $this->label($language, 'footer_menu') . '">' . $menu . '</nav>' : '';
     }
 
     private function configuredBlockIds(string $kind, string $language): ?array
@@ -358,7 +374,7 @@ final class DefaultTemplate implements FrontendTemplate
     private function breadcrumbs(Document $document): string
     {
         $items = [
-            ['url' => '/' . $document->language . '/', 'label' => 'Home'],
+            ['url' => PublicUrl::home($document->language), 'label' => PublicI18n::text($document->language, 'home')],
         ];
         $parents = [];
         $parentId = $document->parentId();
@@ -377,11 +393,11 @@ final class DefaultTemplate implements FrontendTemplate
         }
 
         foreach ($parents as $parent) {
-            $items[] = ['url' => '/' . $parent->language . '/' . $parent->urlPath, 'label' => $parent->title()];
+            $items[] = ['url' => PublicUrl::document($parent), 'label' => $parent->title()];
         }
 
         $items[] = ['url' => '', 'label' => $document->title()];
-        $html = '<nav class="breadcrumbs" aria-label="Breadcrumbs"><ol>';
+        $html = '<nav class="breadcrumbs" aria-label="' . $this->label($document->language, 'breadcrumbs') . '"><ol>';
 
         foreach ($items as $index => $item) {
             $isLast = $index === array_key_last($items);
@@ -407,9 +423,9 @@ final class DefaultTemplate implements FrontendTemplate
             $language = (string) $language;
 
             if (!$document instanceof Document) {
-                $url = '/' . $language . '/';
+                $url = PublicUrl::home($language);
             } elseif ($language === $currentLanguage) {
-                $url = '/' . $language . '/' . $document->urlPath;
+                $url = PublicUrl::document($document);
             } else {
                 $translation = $this->context->content->findTranslation($document, $language);
 
@@ -417,7 +433,7 @@ final class DefaultTemplate implements FrontendTemplate
                     continue;
                 }
 
-                $url = '/' . $language . '/' . $translation->urlPath;
+                $url = PublicUrl::document($translation);
             }
 
             $links[] = '<link rel="alternate" hreflang="' . mur_escape($language) . '" href="' . mur_escape(rtrim((string) $this->context->site['base_url'], '/') . $url) . '">';
@@ -428,23 +444,36 @@ final class DefaultTemplate implements FrontendTemplate
 
     private function languageSwitcher(string $currentLanguage, ?Document $document): string
     {
+        $enabled = array_values(array_unique($this->context->languages['enabled']));
+        if ($enabled === []) {
+            return '';
+        }
+        if (count($enabled) === 2 && $this->optionBool('language_switch_direct') && in_array($currentLanguage, $enabled, true)) {
+            $target = (string) ($enabled[0] === $currentLanguage ? $enabled[1] : $enabled[0]);
+            $label = (string) ($this->context->languages['labels'][$target] ?? strtoupper($target));
+            $name = sprintf(PublicI18n::text($currentLanguage, 'switch_language'), $this->languageAccessibleName($target, $label));
+            return '<a class="language-toggle language-direct" href="' . mur_escape($this->languageUrl($target, $document))
+                . '" hreflang="' . mur_escape($target) . '" aria-label="' . mur_escape($name) . '">'
+                . '<svg class="icon" aria-hidden="true" focusable="false"><use href="' . mur_escape($this->assetUrl('icons.svg')) . '#globe"></use></svg>'
+                . '<span class="language-current" lang="' . mur_escape($target) . '">' . mur_escape($label) . '</span></a>';
+        }
         $links = [];
         $currentLabel = $this->context->languages['labels'][$currentLanguage] ?? strtoupper($currentLanguage);
 
-        foreach ($this->context->languages['enabled'] as $language) {
+        foreach ($enabled as $language) {
             $language = (string) $language;
             $label = $this->context->languages['labels'][$language] ?? strtoupper($language);
             $url = $this->languageUrl($language, $document);
             $class = $language === $currentLanguage ? ' class="is-active"' : '';
             $current = $language === $currentLanguage ? ' aria-current="true"' : '';
-            $links[] = '<a' . $class . $current . ' href="' . mur_escape($url) . '">' . mur_escape($label) . '</a>';
+            $links[] = '<a' . $class . $current . ' href="' . mur_escape($url) . '" hreflang="' . mur_escape($language) . '" lang="' . mur_escape($language) . '" aria-label="' . mur_escape($this->languageAccessibleName($language, (string) $label)) . '">' . mur_escape($label) . '</a>';
         }
 
         return '<div class="language-menu">'
             . '<button class="language-toggle" type="button" aria-expanded="false" aria-controls="language-menu-list">'
             . '<svg class="icon" aria-hidden="true" focusable="false"><use href="' . mur_escape($this->assetUrl('icons.svg')) . '#globe"></use></svg>'
             . '<span class="language-current">' . mur_escape((string) $currentLabel) . '</span>'
-            . '<span class="visually-hidden">Choose language</span>'
+            . '<span class="visually-hidden">' . $this->label($currentLanguage, 'choose_language') . '</span>'
             . '</button>'
             . '<div id="language-menu-list" class="language-menu-list">' . implode('', $links) . '</div>'
             . '</div>';
@@ -453,16 +482,31 @@ final class DefaultTemplate implements FrontendTemplate
     private function languageUrl(string $language, ?Document $document): string
     {
         if (!$document instanceof Document) {
-            return '/' . $language . '/';
+            return PublicUrl::home($language);
+        }
+
+        if ($language === $document->language) {
+            return PublicUrl::document($document);
         }
 
         $translation = $this->context->content->findTranslation($document, $language);
 
-        if ($translation instanceof Document) {
-            return '/' . $language . '/' . $translation->urlPath;
+        if ($translation instanceof Document && $translation->isPublished()) {
+            return PublicUrl::document($translation);
         }
 
-        return '/' . $language . '/';
+        return PublicUrl::home($language);
+    }
+
+    private function languageAccessibleName(string $language, string $label): string
+    {
+        $name = PublicI18n::languageName($language, $label);
+        return $name === $label ? $label : $name . ' (' . $label . ')';
+    }
+
+    private function label(string $language, string $key): string
+    {
+        return mur_escape(PublicI18n::text($language, $key));
     }
 
     private function boolMeta(Document $document, string $key, bool $default): bool

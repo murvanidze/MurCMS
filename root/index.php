@@ -3,6 +3,12 @@ declare(strict_types=1);
 
 define('MUR_CMS_ENTRY', true);
 
+// Baseline policy for every response served by this entry point, including dev assets.
+header_remove('X-Powered-By');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('X-Frame-Options: SAMEORIGIN');
+
 if (PHP_SAPI === 'cli-server') {
     $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     $file = realpath(__DIR__ . '/' . ltrim((string) $path, '/'));
@@ -67,7 +73,6 @@ function mur_serve_dev_asset(string $file): void
     header('Cache-Control: public, max-age=31536000, immutable');
     header('ETag: ' . $etag);
     header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $mtime) . ' GMT');
-    header('X-Content-Type-Options: nosniff');
 
     if (trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) {
         http_response_code(304);
@@ -105,11 +110,6 @@ if (
 ) {
     ob_start('ob_gzhandler');
 }
-
-header_remove('X-Powered-By');
-header('X-Content-Type-Options: nosniff');
-header('Referrer-Policy: strict-origin-when-cross-origin');
-header('X-Frame-Options: SAMEORIGIN');
 
 $config = require __DIR__ . '/murcms/app/bootstrap.php';
 

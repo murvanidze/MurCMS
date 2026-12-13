@@ -1,6 +1,7 @@
 param(
     [string]$PackName,
-    [switch]$NoZip
+    [switch]$NoZip,
+    [Nullable[DateTimeOffset]]$PackageTimestamp
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,11 +54,12 @@ Copy-PackFile `
 $instructions = @'
 # MurCMS {{VERSION}} update pack
 
-This package updates an existing MurCMS installation. It is not a new-site package.
+Use this package to update MurCMS 0.4.2 to {{VERSION}}. Use the full root package
+for a new installation.
 
 ## Before updating
 
-1. Back up `data/`, `uploads/`, and the working root `.htaccess`.
+1. Back up `data/`, `uploads/`, the working root `.htaccess`, and `murcms/templates/`.
 2. Test the update on a staging copy first.
 3. Review `DELETE-PATHS.txt` and `_manual-review/root/.htaccess`.
 
@@ -70,6 +72,10 @@ and `uploads/`. Do not create an extra `root/` level on the server.
 The overlay replaces engine, admin, template, plugin code, and public plugin assets.
 It also updates `data/config/*.dist.php` templates. Both `.htaccess` files are
 provided under `_manual-review/` for manual comparison, outside the overlay.
+Copy files onto the existing tree without deleting unlisted paths. The overlay
+includes bundled theme files. Compare and save local edits to bundled files with
+the same paths, including `memorial-gold`, before copying. Merge such edits back
+or move them to a separately named scheme or `uploads/murcms-custom/`.
 
 ## Preserved by design
 
@@ -82,8 +88,12 @@ The overlay does not contain or overwrite:
 - site-owned `data/templates/*/functions.php` and the working uploads `.htaccess`.
 
 Compare new `*.dist.php` keys with the site's working configs and merge only the
-required settings. The canonical root `.htaccess` is supplied under `_manual-review/`;
-merge relevant security/routing changes manually instead of replacing the live file.
+required settings. In the site's root `.htaccess`, replace the three existing
+`Header always set` defaults for `X-Content-Type-Options`, `Referrer-Policy`,
+and `X-Frame-Options` with the matching `Header always setifempty` directives
+and their `expr` conditions from `_manual-review/root/.htaccess`. Preserve the
+site's other rules and compare `_manual-review/root/uploads/.htaccess` separately.
+Recheck the raw headers for public, admin, cache and error responses on staging.
 
 ## Removed code
 
@@ -144,7 +154,7 @@ foreach ($deleteEntry in $deleteEntries) {
 }
 
 if (-not $NoZip) {
-    New-PackZip -Paths $Paths
+    New-PackZip -Paths $Paths -Timestamp $PackageTimestamp
 }
 
 Write-Host "MurCMS version: $CmsVersion"

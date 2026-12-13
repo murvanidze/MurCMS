@@ -1,7 +1,7 @@
 # Plugin API MurCMS
 
 **Статус:** канонический developer reference  
-**Применимо к MurCMS:** `0.4.2`
+**Применимо к MurCMS:** `0.4.3`
 **Source of truth версии CMS:** `murcms/app/version.php` → `MUR_CMS_VERSION`
 
 Этот документ описывает фактический публичный контракт Plugin API текущей MurCMS. Он предназначен для разработчиков штатных и сторонних плагинов и для coding agents.
@@ -256,6 +256,7 @@ Render/filter hook не должен возвращать `null`, если сл�
 | `layout.head` | `string` | внутри `<head>` после базовых/template styles и до site custom CSS | HTML для `<head>` |
 | `layout.body_start` | `string` | сразу после открытия `<body>` | HTML |
 | `layout.header_before` | `string` | перед `<header class="site-header">` | HTML |
+| `layout.header_actions` | `string` | внутри header штатного `default`, после main nav и перед языковым nav | HTML действий |
 | `layout.header_after` | `string` | после site header | HTML |
 | `layout.main_before` | `string` | перед `<main>` | HTML |
 | `layout.main_after` | `string` | после `</main>` | HTML |
@@ -263,6 +264,47 @@ Render/filter hook не должен возвращать `null`, если сл�
 | `layout.content_end` | `string` | внутри `<main>` после body страницы | HTML |
 | `layout.body_end` | `string` | перед закрывающим `</body>` | HTML |
 | `layout.footer` | собранный `string` футера | после сборки footer blocks/menu, до вставки в `<footer>` | изменённый HTML футера |
+
+`layout.header_actions` (CMS-06) использует тот же layout context, что и
+остальные layout hooks. Только непустой результат оборачивается в
+`<div class="header-actions">`; это доверенный HTML, как для `layout.head`.
+Snippets регистрирует `system-header-actions` на этом hook с обычным scope
+lookup. Допустимы самостоятельные доступные ссылки, включая `tel:` / HTTPS.
+Не вкладывать ссылки в `brand_html`. Для стороннего шаблона поддержка позиции
+явно реализуется автором; обязательные интерфейсы шаблона не изменены.
+
+`Mur\Core\PublicI18n::text($language, $key)` — общий словарь публичных
+служебных подписей, независимый от admin. Штатные ключи: `skip`, `open_menu`,
+`close_menu`, `main_menu`, `languages`, `choose_language`, `switch_language`
+(один `%s` для имени целевого языка), `submenu`, `footer_menu`, `home`,
+`breadcrumbs`. Языки ru/ro/en/uk, fallback en; результат — обычный текст,
+экранировать перед HTML-выводом. Menu::render() сохраняет сигнатуру, но ID
+подменю генерируются уникально для каждого вызова; не полагаться на их точный
+формат вне связки aria-controls/id.
+
+В штатном шаблоне `canonical` содержит абсолютный URL с фактической пагинацией
+или пустую строку на 404. `meta` дополнительно содержит `route_type`
+(`home`, `document`, `virtual`, `not_found`) и `canonical_path` (site-root path
+без query/fragment, `null` на 404). `current_path` остаётся путём запроса.
+Сигнатура `FrontendTemplate::renderLayout()` не меняется; альтернативным шаблонам
+рекомендуется использовать `meta.canonical_path`, а не выводить canonical из
+`REQUEST_URI`. `Mur\Core\PublicUrl::withPagination($path, $pagination)` добавляет
+`?page=N` для фактической страницы N > 1. Не выводите canonical/og:url, если
+`canonical_path === null`, и не считайте `document === null` признаком главной.
+Виртуальные и paginated (N > 1) страницы не получают автоматических hreflang.
+
+Дополнительный контракт CMS-08: Renderer передаёт `meta.open_graph` для home,
+document, virtual: `image` (абсолютный HTTP(S) URL либо пустая строка), `locale`
+(строка `language_TERRITORY` либо пустая), `alternate_locales` (массив строк).
+На 404 ключ отсутствует. Старый `meta.og_image` документа оставлен без изменений.
+Штатный шаблон после единственного вызова `layout.head` использует
+`\Mur\Core\OpenGraph::render($meta['open_graph'] ?? [], $head)` для новых OG-полей.
+Helper возвращает HTML только новых полей, учитывая явные теги в head fragment;
+`$head` затем выводится как прежде. Не вызывайте `layout.head` второй раз.
+Сторонний шаблон может добровольно использовать helper; публичная сигнатура
+`renderLayout` и hook-контракты не изменены. Явные теги image/locale из hook
+имеют приоритет; старые OG title/description/url/type и пользовательский HTML
+не переписываются. Подробнее: [SEO and snippets](../admin/seo-snippets.md).
 
 Пример условного frontend asset:
 
@@ -442,6 +484,53 @@ Context:
 **Возврат:** строковый полный HTML-ответ или нестрочное значение для продолжения штатного 404.
 
 Route plugin может устанавливать HTTP status/headers или выполнять redirect, если это является его назначением. Он обязан валидировать любой пользовательский input, влияющий на target/header.
+
+### Канонический путь виртуальной страницы (opt-in)
+
+Существующий вызов `Renderer::renderVirtualPage($language, $title, $body,
+$description, $pagination)` продолжает работать без автоматического редиректа.
+Для уже разрешённого маршрута можно передать шестой необязательный параметр
+`?string $canonicalPath = null`:
+
+```php
+return $renderer->renderVirtualPage(
+    $language, $title, $body, $description, $pagination,
+    '/' . $language . '/catalog/' . $slug,
+);
+```
+
+Путь должен быть локальным абсолютным путём от корня сайта, без query, fragment,
+повторных слешей, dot-segments и управляющих символов. Для намеренно заданной
+формы plugin route можно выбрать конечный `/`. Передавайте только заранее
+проверенный путь существующего маршрута; это не механизм перенаправления 404.
+При отличии пути запроса GET/HEAD возвращается пустая строка с HTTP 301 и Location
+(исходная query сохраняется); иначе рендерится HTML с `canonical_path`.
+Возвращайте результат непосредственно из `route.public`/`route.not_found`, не
+добавляя к нему HTML. Другие обработчики должны сохранять результат, если маршрут
+им не принадлежит. Не вызывайте этот opt-in для несуществующего ресурса.
+При отсутствии шестого параметра сохраняется прежняя URL-семантика плагина,
+но автоматические hreflang языковых главных больше не выводятся для virtual.
+
+### `route.canonical_redirect`
+
+**Когда:** непосредственно перед автоматическим HTTP 301 существующего маршрута
+(core или opt-in виртуальной страницы), только для GET/HEAD и несовпадающего пути.
+**Initial value:** `true`. Context:
+
+```php
+[
+    'request_uri' => string, // исходный URI, включая query
+    'location' => string,    // валидированный локальный target с query
+]
+```
+
+**Возврат:** `bool`; `false` запрещает автоматический редирект (штатный рендер
+сохраняется). Не заменяйте ранее полученный `false` на `true`, не отправляйте
+собственные headers и не меняйте target через этот filter. Штатный Redirects
+использует hook для предотвращения прямого обратного цикла с активным правилом.
+Обычный `route.public` по-прежнему выполняется до поиска документа; `route.not_found`
+не вызывается для существующих документов. Корневой языковой редирект, admin и
+статические файлы не входят в этот контракт.
 
 ---
 
@@ -670,7 +759,7 @@ Current core сохраняет этот путь совместимости: е
 - всегда задавать `role` явно;
 - не полагаться на fallback `editor`.
 
-В текущем коде MurCMS 0.4.2 не задана дата удаления legacy filter и не объявлен автоматический переход на более строгий fallback. Поэтому документация не устанавливает несуществующий deprecation schedule.
+В текущем коде MurCMS не задана дата удаления legacy filter и не объявлен автоматический переход на более строгий fallback. Поэтому документация не устанавливает несуществующий deprecation schedule.
 
 Все bundled plugin admin routes должны иметь explicit `role`.
 

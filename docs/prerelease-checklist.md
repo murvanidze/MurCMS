@@ -27,6 +27,16 @@
 - Apache 2.4 с `mod_rewrite`.
 - Разрешён `AllowOverride` для чтения `.htaccess`.
 - Рекомендуются `mod_headers`, `mod_expires`, `mod_deflate`, OPcache и Imagick.
+- Проверить raw HTTP-заголовки (без объединения повторяющихся полей) для
+  frontend, `/admin/login`, admin redirect, 301/404, Apache 403, статических
+  файлов и 304. При штатном Apache с mod_headers каждый из заголовков
+  `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` должен
+  присутствовать ровно один раз; admin сохраняет `nosniff`, `DENY`,
+  `same-origin`, CSP и `Cache-Control: no-store, private`. Без mod_headers
+  PHP-политика сохраняется, статика и ошибки веб-сервера требуют настройки
+  сервера. Проверить фактический SAPI и серверные/proxy overrides на хостинге.
+  При обновлении вручную объединить условные security directives со своим
+  `.htaccess`, не заменяя рабочие правила целиком.
 
 Если полный repository содержит штатный production smoke, он должен пройти без ошибок. В root/documentation package наличие `tests/smoke.php` не гарантируется. Независимо от repository tooling проверьте PHP/extensions фактически на целевом сервере.
 
@@ -99,7 +109,8 @@ root/.htaccess
 - Gallery, carousel, counters, logos.
 - Обычные и системные snippets.
 - `robots.txt` и `sitemap.xml`.
-- 404 на неизвестном URL и черновике.
+- 404 на неизвестном URL и черновике; нет canonical, og:url и hreflang на штатном 404.
+- GET/HEAD: `/ru` → `/ru/`, `/ru/uslugi/` и `/ru//uslugi//` → `/ru/uslugi` одним 301; query сохраняется, корректный путь сразу 200. Проверить категории, вложенные документы, tag URL (включая legacy `/tag/...`), служебные URL, canonical/og:url, hreflang, sitemap и пагинацию. Проверить приоритет Redirects, обратный конфликт правил и виртуальный route без opt-in. Admin и статика не меняются.
 
 ## 6. Проверка админки
 
@@ -164,7 +175,7 @@ root/.htaccess
   [`Plugin API`](development/plugin-api.md), включая прямой переход по URL с
   недостаточной ролью.
 - Сохранение robots, sitemap snapshot и `.htaccess` с backup.
-- Registry snippets содержит 11 системных позиций, показывает точный scope и
+- Registry snippets содержит 12 системных позиций, показывает точный scope и
   fallback и не создаёт файл до Save.
 - Custom Critical CSS и Additional CSS сохраняются отдельно для активного
   шаблона в `uploads/murcms-custom/{template}/`, соблюдают лимиты 64/256 KB и
@@ -186,6 +197,16 @@ root/.htaccess
 - Lighthouse/PageSpeed проверены минимум для главной, listing и страницы с
   галереей.
 - На мобильной ширине нет горизонтального переполнения.
+
+### Open Graph (CMS-08)
+
+- Чистая/обновлённая конфигурация без новых настроек не добавляет пустых тегов.
+- Через реальные admin POST проверить глобальное изображение, override главной и
+  документа, очистку, отказ на неверном URL/locale и сохранность конфигов.
+- Проверить RU/RO, отключённые языки, отсутствующий/черновой перевод, виртуальный
+  маршрут, пагинацию и 404; абсолютные URL и отсутствие конфликтов с `system-head`.
+- При миграции проекта сохранить рабочие конфиги и сниппеты до проверки итогового
+  HTML. Проверить реальную доступность выбранных изображений для внешних роботов.
 
 ## 8. Резервная копия и обновление
 
@@ -226,3 +247,44 @@ machine-specific результатов в current docs. Эти проверки
 
 Эти ограничения не мешают пробным корпоративным и информационным сайтам, если
 они явно учтены в проекте.
+
+
+### Публичная навигация и действия в header (CMS-02/03/04/06/07)
+
+- Проверить JS on/off, blocked `menu.js` и `load_menu_js=false`, desktop и 320 px:
+  доступны все ссылки, включая вложенные и language list, без неработающих кнопок.
+- Escape из language list возвращает фокус на language toggle; из вложенных
+  мобильных меню — на соответствующие submenu toggles по одному уровню, затем
+  на основной toggle; desktop — на родительскую ссылку; вне открытой навигации
+  Escape не перехватывается. Проверить Tab/Shift+Tab, повторное раскрытие, resize,
+  hover/focus, mega-menu, footer, отсутствие горизонтального overflow.
+- RU/RO/EN/UK: служебные подписи, open/close, breadcrumbs, footer и fallback en.
+- `system-header-actions`: пусто = без контейнера; отдельная ссылка `tel:`/HTTPS,
+  scope/draft/disabled snippets, сохранение файлов и настроек, CSS темы.
+- `language_switch_direct`: по умолчанию false; 2 языка — ссылка на перевод или
+  языковую главную, 1 или 3+ — прежний список; настройка сохраняется в admin.
+- Браузерный регресс-тест разработчика `tests/cms-ui-browser.py` проверяет пять
+  штатных схем. Дополнительно проверить реальные custom themes, Safari/Firefox,
+  screen reader и staging. HTTP и synthetic DOM smoke tests не заменяют браузерную
+  приёмку. Не включать test fixtures в production root.
+
+### Регрессия существующих тем и release gate
+
+- Проверить установку поверх исходного релиза с неизменёнными рабочими конфигами и
+  реально используемыми пользовательскими схемами; сравнить backup и итоговые файлы.
+- Для каждой темы сравнить до/после при ширинах 320, 375/390, 760, 761, 1024, 1280 px:
+  header (логотип, длинные названия, переносы, sticky/scroll), desktop/mobile dropdown,
+  языки, footer menu, вложенные/mega-menu, keyboard focus, header actions пустой/непустой,
+  JS on/off/blocked. Проверить отсутствие overflow, наложений и непреднамеренно скрытых ссылок.
+- Проверить сочетание штатного CSS, CSS темы и update-safe custom CSS, включая правила `!important`,
+  изменённый breakpoint, selectors по ID/порядку и пользовательский JavaScript.
+  Повторить на актуальных браузерах целевой аудитории. Результаты чистой demo-темы не заменяют
+  проверку Parastas/TOCARE/Pomana или других реальных сайтов.
+- Перед выпуском проверить целевую минимальную версию PHP из installation reference, а также
+  реальную production SAPI (например PHP-FPM) и server overrides. Отдельно провести staging
+  проверку. Непройденные проверки явно фиксируются в журнале релиза, а не объявляются PASS.
+- Перед сборкой сверить каноническую версию CMS и независимые версии изменённых плагинов
+  с [заметками о выпуске](releases/0.4.3.md), metadata и содержимым официального update pack.
+- Официальный update сохраняет runtime data, пользовательские схемы и `functions.php`;
+  штатный `.htaccess` передаётся для manual review. Не включать тестовые данные/учётные записи,
+  аудит и тестовые скрипты в production root.

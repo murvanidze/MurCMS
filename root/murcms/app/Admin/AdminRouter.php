@@ -14,6 +14,7 @@ use Mur\Core\DocumentParser;
 use Mur\Core\Hooks;
 use Mur\Core\PluginManager;
 use Mur\Core\SeoManager;
+use Mur\Core\OpenGraph;
 
 final class AdminRouter
 {
@@ -867,6 +868,7 @@ final class AdminRouter
       <legend>SEO</legend>
       ' . $this->documentField('SEO-заголовок', '<input id="field-seo-title" name="seo.title" value="' . mur_escape((string) ($meta['seo.title'] ?? '')) . '">', 'Заголовок вкладки браузера и результата поиска. Обычно до 60 символов.', 'field-seo-title', $help) . '
       ' . $this->documentField('SEO-описание', '<textarea class="admin-textarea--short" id="field-seo-description" name="seo.description" rows="3">' . mur_escape((string) ($meta['seo.description'] ?? '')) . '</textarea>', 'Описание страницы для поисковых систем и социальных превью. Обычно 120–160 символов.', 'field-seo-description', $help) . '
+      ' . $this->documentField('Open Graph — изображение', '<input id="field-og-image" name="og.image" value="' . mur_escape((string) ($meta['og.image'] ?? '')) . '" placeholder="/uploads/social.jpg">', 'Публичный путь от корня сайта или абсолютный HTTP(S) URL. Пусто — общесайтовое изображение. Поле og.image также используется как запасное изображение в списках.', 'field-og-image', $help) . '
     </fieldset>
     <details class="admin-editor-disclosure">
       <summary>Настройки списка</summary>
@@ -949,6 +951,12 @@ final class AdminRouter
 
         if ($original instanceof Document && $language !== $original->language) {
             return $this->notice('Языковую ветку существующего документа нельзя изменять. Создайте перевод или копию.', true);
+        }
+
+        $ogImage = $meta['og.image'] ?? '';
+        if ($ogImage !== '' && $ogImage !== ($original?->meta['og.image'] ?? '')
+            && OpenGraph::imageUrl($ogImage, (string) ($this->site['base_url'] ?? '')) === '') {
+            return $this->notice('Open Graph: укажите публичный путь от корня сайта или абсолютный HTTP(S) URL изображения.', true);
         }
 
         try {
@@ -1602,24 +1610,40 @@ final class AdminRouter
                 $posted = is_array($_POST['home'] ?? null) ? $_POST['home'] : [];
                 foreach ($this->orderedLanguages() as $language) {
                     $home[$language] = [];
-                    foreach (['title', 'description'] as $key) {
+                    foreach (['title', 'description', 'og_image'] as $key) {
+                        if ($key === 'og_image' && !array_key_exists($key, (array) ($posted[$language] ?? []))) {
+                            continue;
+                        }
                         $value = $posted[$language][$key] ?? '';
                         $home[$language][$key] = is_string($value) ? trim($value) : '';
                     }
                 }
-                $this->seo->saveHomeMeta($home);
-                $notice = $this->notice('SEO главной сохранено.');
+                $image = isset($_POST['og_image']) && is_string($_POST['og_image']) ? trim($_POST['og_image']) : null;
+                $images = [$image];
+                foreach ($home as $values) {
+                    $images[] = $values['og_image'] ?? null;
+                }
+                foreach ($images as $value) {
+                    if ($value !== null && $value !== '' && OpenGraph::imageUrl($value, (string) ($this->site['base_url'] ?? '')) === '') {
+                        $notice = $this->notice('Open Graph: укажите публичный путь от корня сайта или абсолютный HTTP(S) URL изображения.', true);
+                        break;
+                    }
+                }
+                if ($notice === '') {
+                    $this->seo->saveHomeMeta($home, $image);
+                    $notice = $this->notice('SEO сохранено.');
+                }
             }
         }
         $fields = '';
         foreach ($this->orderedLanguages() as $language) {
             $values = $this->seo->config()['home'][$language] ?? [];
-            $fields .= '<fieldset class="admin-editor-section"><legend>' . mur_escape($this->languageHeading($language)) . '</legend><label>Meta title<input name="home[' . mur_escape($language) . '][title]" value="' . mur_escape((string) ($values['title'] ?? '')) . '"></label><label>Meta description<textarea name="home[' . mur_escape($language) . '][description]" rows="3">' . mur_escape((string) ($values['description'] ?? '')) . '</textarea></label></fieldset>';
+            $fields .= '<fieldset class="admin-editor-section"><legend>' . mur_escape($this->languageHeading($language)) . '</legend><label>Meta title<input name="home[' . mur_escape($language) . '][title]" value="' . mur_escape((string) ($values['title'] ?? '')) . '"></label><label>Meta description<textarea name="home[' . mur_escape($language) . '][description]" rows="3">' . mur_escape((string) ($values['description'] ?? '')) . '</textarea></label><label>Open Graph — изображение главной<input name="home[' . mur_escape($language) . '][og_image]" value="' . mur_escape((string) ($values['og_image'] ?? '')) . '" placeholder="/uploads/social.jpg"></label></fieldset>';
         }
         $urls = $this->seo->sitemapUrls();
         $robots = $this->seo->robots();
 
-        return $notice . '<section class="admin-panel"><h2>SEO главной по языкам</h2><p class="admin-help">Пустое поле: текущий язык → основной язык → системное название / описание сайта. Название сайта единое для всех языков.</p><form class="admin-form" method="post" action="/admin/seo"><input type="hidden" name="_csrf" value="' . mur_escape((string) $user['csrf']) . '">' . $fields . '<button class="admin-button" type="submit">Сохранить SEO главной</button></form></section><section class="admin-grid admin-grid--stats">
+        return $notice . '<section class="admin-panel"><h2>SEO главной по языкам</h2><p class="admin-help">Пустое поле: текущий язык → основной язык → системное название / описание сайта. Название сайта единое для всех языков.</p><form class="admin-form" method="post" action="/admin/seo"><input type="hidden" name="_csrf" value="' . mur_escape((string) $user['csrf']) . '"><fieldset class="admin-editor-section"><legend>Open Graph</legend><label>Общесайтовое изображение<input name="og_image" value="' . mur_escape((string) ($this->seo->config()['open_graph']['image'] ?? '')) . '" placeholder="/uploads/social.jpg"></label><p class="admin-help">Публичный путь от корня сайта или абсолютный HTTP(S) URL. Изображение страницы или языковой главной имеет приоритет. Если изображение нигде не задано, тег не создаётся. Локали задаются в настройках языков.</p></fieldset>' . $fields . '<button class="admin-button" type="submit">Сохранить SEO</button></form></section><section class="admin-grid admin-grid--stats">
   <article class="admin-panel"><strong>' . count($urls) . '</strong><span>sitemap URLs</span></article>
   <article class="admin-panel"><strong>' . count($this->languages['enabled'] ?? []) . '</strong><span>languages</span></article>
   <article class="admin-panel"><strong>' . strlen($robots) . '</strong><span>robots.txt bytes</span></article>
@@ -1782,6 +1806,7 @@ final class AdminRouter
             $rows .= '<tr>
   <td><code>' . mur_escape($language) . '</code></td>
   <td><input name="labels[' . mur_escape($language) . ']" value="' . mur_escape((string) ($this->languages['labels'][$language] ?? strtoupper($language))) . '"></td>
+  <td><input name="locales[' . mur_escape($language) . ']" aria-label="Open Graph locale ' . mur_escape($language) . '" value="' . mur_escape((string) ($this->languages['locales'][$language] ?? '')) . '" pattern="[a-z]{2}_[A-Z]{2}" placeholder="' . mur_escape(['ru' => 'ru_RU', 'ro' => 'ro_RO', 'en' => 'en_GB', 'uk' => 'uk_UA'][$language] ?? 'xx_XX') . '"></td>
   <td><label class="admin-check"><input type="checkbox" name="enabled[]" value="' . mur_escape($language) . '"' . (in_array($language, $enabled, true) ? ' checked' : '') . '><span>' . mur_escape($this->t('Включен')) . '</span></label></td>
   <td><input type="radio" name="default" value="' . mur_escape($language) . '"' . ($language === $default ? ' checked' : '') . '></td>
 </tr>';
@@ -1792,7 +1817,8 @@ final class AdminRouter
   <p>' . mur_escape($this->t('Эти языки используются публичным сайтом, URL, sitemap, меню и контентными папками. Они не связаны с языком интерфейса админки.')) . '</p>
   <form class="admin-form" method="post" action="/admin/settings/languages">
     <input type="hidden" name="_csrf" value="' . mur_escape((string) $user['csrf']) . '">
-    <table class="admin-table"><thead><tr><th>' . mur_escape($this->t('Код')) . '</th><th>' . mur_escape($this->t('Метка')) . '</th><th>' . mur_escape($this->t('Включен')) . '</th><th>' . mur_escape($this->t('Язык по умолчанию')) . '</th></tr></thead><tbody>' . $rows . '</tbody></table>
+    <table class="admin-table"><thead><tr><th>' . mur_escape($this->t('Код')) . '</th><th>' . mur_escape($this->t('Метка')) . '</th><th>Open Graph locale</th><th>' . mur_escape($this->t('Включен')) . '</th><th>' . mur_escape($this->t('Язык по умолчанию')) . '</th></tr></thead><tbody>' . $rows . '</tbody></table>
+    <p class="admin-help">Open Graph locale: ru_RU, ro_RO и т. п. Пустое поле отключает автоматический вывод локали для языка.</p>
     <label>' . mur_escape($this->t('Режим зеркальности')) . '
       <select name="structure">
         <option value="flexible"' . ($structure === 'flexible' ? ' selected' : '') . '>flexible</option>
@@ -2169,6 +2195,7 @@ final class AdminRouter
     ' . $this->checkbox('show_breadcrumbs', 'Показывать хлебные крошки на страницах', !empty($options['show_breadcrumbs'])) . '
     ' . $this->checkbox('show_page_summary', 'Показывать краткое описание под заголовком страницы', !empty($options['show_page_summary'])) . '
     ' . $this->checkbox('load_menu_js', 'Подключать JavaScript мобильного меню', !empty($options['load_menu_js'])) . '
+    ' . $this->checkbox('language_switch_direct', 'При двух языках переключать язык одной ссылкой', !empty($options['language_switch_direct'])) . '
     ' . $this->checkbox('footer_menu_enabled', 'Выводить второе меню в футере', !empty($options['footer_menu_enabled'])) . '
     <label>Имя меню футера
       <input name="footer_menu_name" value="' . mur_escape((string) ($options['footer_menu_name'] ?? 'footer')) . '" pattern="[A-Za-z0-9_-]+">
@@ -2740,6 +2767,7 @@ final class AdminRouter
             'system-head' => 'Перед закрывающим тегом </head>.',
             'system-body-start' => 'Сразу после открывающего тега <body>.',
             'system-header-before' => 'Непосредственно перед основным header сайта.',
+            'system-header-actions' => 'Внутри шапки: независимые ссылки и действия (штатный шаблон default).',
             'system-header-after' => 'Непосредственно после основного header сайта.',
             'system-main-before' => 'Непосредственно перед открывающим тегом <main>.',
             'system-body-end' => 'Перед закрывающим тегом </body>.',
@@ -3401,6 +3429,20 @@ final class AdminRouter
             $labels[$language] = $label !== '' ? $label : strtoupper($language);
         }
 
+        $locales = (array) ($this->languages['locales'] ?? []);
+        if (is_array($_POST['locales'] ?? null)) {
+            foreach ($available as $language) {
+                if (!array_key_exists($language, $_POST['locales'])) {
+                    continue;
+                }
+                $value = $_POST['locales'][$language];
+                if (!is_string($value) || (trim($value) !== '' && OpenGraph::locale($value, $language) === '')) {
+                    return $this->notice('Open Graph locale: используйте код текущего языка и страны (например ru_RU) или оставьте поле пустым.', true);
+                }
+                $locales[$language] = OpenGraph::locale($value, $language);
+            }
+        }
+
         $structure = (string) ($_POST['structure'] ?? 'flexible');
         $structure = $structure === 'mirror' ? 'mirror' : 'flexible';
         $this->languages['available'] = $available;
@@ -3408,6 +3450,7 @@ final class AdminRouter
         $this->languages['default'] = in_array($default, $this->languages['enabled'], true) ? $default : $this->languages['enabled'][0];
         $this->languages['structure'] = $structure;
         $this->languages['labels'] = $labels;
+        $this->languages['locales'] = $locales;
         $this->writeConfigFile('config/languages.php', $this->languages);
         $this->saveFavicon('frontend');
 
@@ -3437,6 +3480,7 @@ final class AdminRouter
             'show_breadcrumbs' => !empty($_POST['show_breadcrumbs']),
             'show_page_summary' => !empty($_POST['show_page_summary']),
             'load_menu_js' => !empty($_POST['load_menu_js']),
+            'language_switch_direct' => !empty($_POST['language_switch_direct']),
             'footer_blocks' => !array_key_exists('footer_blocks', $currentOptions) || !empty($currentOptions['footer_blocks']),
             'footer_menu_enabled' => !empty($_POST['footer_menu_enabled']),
             'footer_menu_name' => $this->safeName((string) ($_POST['footer_menu_name'] ?? 'footer')) ?: 'footer',
@@ -4437,6 +4481,9 @@ final class AdminRouter
             'seo.title', 'seo.description', 'summary', 'page.header',
             'list.source', 'list.view', 'list.sort', 'list.direction', 'list.per_page', 'list.position',
         ];
+        if (array_key_exists('og_image', $_POST) || array_key_exists('og.image', $_POST)) {
+            $keys[] = 'og.image';
+        }
         $reservedKeys = array_flip([...$keys, 'categories', 'updated_at']);
         $meta = [];
 
@@ -4633,7 +4680,7 @@ final class AdminRouter
     {
         $knownKeys = [
             'id', 'title', 'slug', 'status', 'parent', 'template', 'translation_key', 'order',
-            'seo.title', 'seo.description', 'summary', 'page.header', 'categories', 'updated_at',
+            'seo.title', 'seo.description', 'og.image', 'summary', 'page.header', 'categories', 'updated_at',
             'list.source', 'list.view', 'list.sort', 'list.direction', 'list.per_page', 'list.position',
         ];
         $knownKeys = $this->hooks->filter('admin.known_meta_keys', $knownKeys);
@@ -5352,6 +5399,7 @@ final class AdminRouter
             'show_breadcrumbs' => true,
             'show_page_summary' => true,
             'load_menu_js' => true,
+            'language_switch_direct' => false,
             'footer_blocks' => true,
             'footer_menu_enabled' => false,
             'footer_menu_name' => 'footer',

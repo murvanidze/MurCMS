@@ -22,27 +22,35 @@ final class Router
 
     public function handle(string $requestUri): void
     {
-        $path = parse_url($requestUri, PHP_URL_PATH);
-        $path = is_string($path) ? '/' . trim($path, '/') : '/';
+        $rawPath = PublicUrl::requestPath($requestUri);
+        if ($rawPath === null) {
+            echo $this->renderer->renderNotFound((string) $this->languages['default']);
+            return;
+        }
+        $segments = array_values(array_filter(explode('/', $rawPath), static fn (string $segment): bool => $segment !== ''));
+        $path = '/' . implode('/', $segments);
 
         if ($path === '/robots.txt') {
-            $this->robots();
+            if (!PublicUrl::redirect($requestUri, '/robots.txt', $this->hooks)) {
+                $this->robots();
+            }
             return;
         }
 
         if ($path === '/sitemap.xml') {
-            $this->sitemap();
+            if (!PublicUrl::redirect($requestUri, '/sitemap.xml', $this->hooks)) {
+                $this->sitemap();
+            }
             return;
         }
 
         if ($path === '/') {
             $default = (string) $this->languages['default'];
             http_response_code((int) ($this->site['home_redirect_status'] ?? 302));
-            header('Location: /' . $default . '/');
+            header('Location: ' . PublicUrl::home($default) . PublicUrl::querySuffix($requestUri));
             return;
         }
 
-        $segments = array_values(array_filter(explode('/', trim($path, '/'))));
         $language = $segments[0] ?? '';
 
         if (!in_array($language, $this->languages['enabled'], true)) {
@@ -79,7 +87,9 @@ final class Router
         $contentPath = implode('/', array_slice($segments, 1));
 
         if ($contentPath === '') {
-            echo $this->renderer->renderHome($language);
+            if (!PublicUrl::redirect($requestUri, PublicUrl::home($language), $this->hooks)) {
+                echo $this->renderer->renderHome($language);
+            }
             return;
         }
 
@@ -98,7 +108,9 @@ final class Router
         $document = $this->content->findByPath($language, $contentPath);
 
         if ($document instanceof Document && $document->isPublished()) {
-            echo $this->renderer->renderDocument($document);
+            if (!PublicUrl::redirect($requestUri, PublicUrl::document($document), $this->hooks)) {
+                echo $this->renderer->renderDocument($document);
+            }
             return;
         }
 

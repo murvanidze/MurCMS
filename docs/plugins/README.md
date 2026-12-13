@@ -38,4 +38,4 @@
 
 - [`berrymur.md`](berrymur.md) — BerryMur `1.0.0`, локальная отложенная Berry CSS.
 
-Стандартная поставка 0.4.2 содержит восемь плагинов: snippets, blocks, gallery, tags, redirects, murconsent, murtext, berrymur. Banerina 0.1.1 устанавливается отдельно. Версии и baseline описаны в [`../development/versioning-release.md`](../development/versioning-release.md).
+Стандартная поставка 0.4.3 содержит восемь плагинов: snippets, blocks, gallery, tags, redirects, murconsent, murtext, berrymur. В этом релизе обновлены Tags `1.0.1`, Redirects `1.0.1` и Snippets `1.2.0`. Banerina 0.1.1 устанавливается отдельно. Версии и baseline описаны в [`../development/versioning-release.md`](../development/versioning-release.md).

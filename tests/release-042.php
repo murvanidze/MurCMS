@@ -140,7 +140,7 @@ try {
     $check(substr_count($html, 'type="radio" name="language"') === 3 && str_contains($html, 'Global'), 'Upload has language / Global radio controls');
     $_GET = ['tab' => 'system', 'system_scope' => 'ro'];
     $html = $call('snippetsEditor', 'GET', $user);
-    $check(substr_count($html, 'data-system-snippet=') === 11 && !str_contains($html, '<select name="system_scope"'), 'System positions persist with one-click scope links');
+    $check(substr_count($html, 'data-system-snippet=') === 12 && !str_contains($html, '<select name="system_scope"'), 'System positions persist with one-click scope links');
     $check($call('requiredRole', 'template/functions') === 'super_admin' && $call('requiredRole', 'content/snippets/delete') === 'admin', 'Sensitive routes enforce roles');
     $nav = $call('navGroups', $user);
     $pluginGroup = array_values(array_filter($nav, static fn ($group) => $group['label'] === 'Плагины'))[0];

@@ -1,7 +1,9 @@
 # MurCMS production distribution quick start
 
 Дата: 2026-09-07  
-Статус: краткий сценарий для MurCMS `0.4.2`
+Статус: краткий сценарий для MurCMS `0.4.3`
+
+Для новой установки используйте `MurCMS-0.4.3-root.zip`. Для обновления с 0.4.2 используйте `MurCMS-0.4.3-update.zip` и [инструкцию по обновлению](installation-update.md#обновление-с-042-до-043).
 
 Полные требования и update-safe правила находятся в
 [`installation-update.md`](installation-update.md). Этот файл не дублирует весь installation reference.

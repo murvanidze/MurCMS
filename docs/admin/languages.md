@@ -1,7 +1,7 @@
 # MurCMS admin: languages and admin UI i18n
 
 Date: 2026-09-07
-Status: current MurCMS 0.4.2 behavior
+Status: current MurCMS 0.4.3 behavior
 
 ## Frontend languages
 
@@ -24,6 +24,7 @@ Current config keys:
 'available' => ['ru', 'ro', 'en', 'uk'],
 'enabled' => ['ru', 'ro'],
 'structure' => 'flexible',
+'locales' => [], // optional: 'ru' => 'ru_RU', 'ro' => 'ro_RO'
 'labels' => [
     'ru' => 'RU',
     'ro' => 'RO',
@@ -38,6 +39,7 @@ Meaning:
 - `enabled` controls public language branches, routing, menus, content loading, sitemap and language switcher;
 - `default` is the default public language;
 - `labels` are frontend language switcher labels;
+- `locales` are optional Open Graph locale values, edited in the language settings; each uses the matching language code and uppercase territory (`ru_RU`, `ro_RO`). Empty means no generated locale tag. No country is inferred; this does not change routing, hreflang, or the admin UI language;
 - `structure` is `flexible` or `mirror`.
 
 `mirror` is currently a visible/editable mode flag. It does not enforce page creation or translation checks; current documentation must not treat it as an enforced translation workflow.

@@ -1,6 +1,7 @@
 param(
     [string]$PackName,
-    [switch]$NoZip
+    [switch]$NoZip,
+    [Nullable[DateTimeOffset]]$PackageTimestamp
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,7 +44,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $Paths.PackDir 'root/.htaccess') -Pa
 }
 
 if (-not $NoZip) {
-    New-PackZip -Paths $Paths
+    New-PackZip -Paths $Paths -Timestamp $PackageTimestamp
 }
 
 Write-Host "MurCMS version: $CmsVersion"

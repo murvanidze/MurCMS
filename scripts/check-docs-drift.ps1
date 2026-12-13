@@ -131,7 +131,7 @@ if ($null -ne $cmsVersion) {
         ('(?m)^Статус:\s+актуально для MurCMS\s+`{0}`\s*$' -f $escapedCmsVersion) `
         'Documentation-map current version'
     Require-Match (Join-Path $DocsRoot 'current-reference.md') `
-        ('(?m)^Статус:\s+актуальный справочник стабильной версии\s+`{0}`\s*$' -f $escapedCmsVersion) `
+        ('(?m)^Статус:\s+актуальный справочник MurCMS\s+`{0}`\s*$' -f $escapedCmsVersion) `
         'Current-reference version'
     Require-Match (Join-Path $DocsRoot 'development/versioning-release.md') `
         ('(?m)^Статус:\s+канонический versioning reference для MurCMS\s+`{0}`\s*$' -f $escapedCmsVersion) `
@@ -394,7 +394,7 @@ foreach ($relativePath in $toolingBoundaryDocs) {
     }
 }
 
-# Release 0.4.2 inventory and the installable copy of the canonical MurText help.
+# Bundled plugin inventory and the installable copy of the canonical MurText help.
 $bundledIds = @('snippets', 'blocks', 'gallery', 'tags', 'redirects', 'murconsent', 'murtext', 'berrymur')
 foreach ($pluginId in @($bundledIds + 'banerina')) {
     $infoPath = Join-Path $ProjectRoot "root/murcms/plugins/$pluginId/info.json"
@@ -404,7 +404,9 @@ foreach ($pluginId in @($bundledIds + 'banerina')) {
         $expected = switch ($pluginId) {
             'murconsent' { $murConsentVersion }
             'murtext' { $murTextPluginVersion }
-            'snippets' { '1.1.0' }
+            'snippets' { '1.2.0' }
+            'tags' { '1.0.1' }
+            'redirects' { '1.0.1' }
             'berrymur' { '1.0.0' }
             'banerina' { '0.1.1' }
             default { '1.0.0' }

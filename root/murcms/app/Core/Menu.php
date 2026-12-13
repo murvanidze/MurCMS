@@ -10,6 +10,8 @@ if (!defined('MUR_CMS_BOOTSTRAPPED')) {
 
 final class Menu
 {
+    private int $renderCount = 0;
+
     public function __construct(
         private readonly string $menuPath,
         private readonly ContentRepository $content,
@@ -31,8 +33,10 @@ final class Menu
 
         $items = $this->parseItems($document->body, $language);
 
+        $prefix = $this->renderCount++ === 0 && $name === 'main' ? 'site-submenu' : 'site-submenu-render-' . $this->renderCount;
+
         return $items !== []
-            ? '<ul class="site-menu">' . $this->renderItems($items, $currentPath, 'site-submenu', 0, $name === 'main') . '</ul>'
+            ? '<ul class="site-menu">' . $this->renderItems($items, $currentPath, $prefix, 0, $name === 'main', $language) . '</ul>'
             : '';
     }
 
@@ -122,6 +126,7 @@ final class Menu
         string $prefix,
         int $depth,
         bool $useResponsiveLabels,
+        string $language,
     ): string
     {
         $html = '';
@@ -152,7 +157,7 @@ final class Menu
 
             if ($children !== []) {
                 $html .= '<button class="submenu-toggle" type="button" aria-expanded="false" aria-controls="' . mur_escape($submenuId) . '">';
-                $html .= '<span class="visually-hidden">Toggle submenu</span>';
+                $html .= '<span class="visually-hidden">' . mur_escape(PublicI18n::text($language, 'submenu')) . '</span>';
                 $html .= '</button>';
             }
 
@@ -160,7 +165,7 @@ final class Menu
 
             if ($children !== []) {
                 $html .= '<ul id="' . mur_escape($submenuId) . '">'
-                    . $this->renderItems($children, $currentPath, $submenuId, $depth + 1, $useResponsiveLabels)
+                    . $this->renderItems($children, $currentPath, $submenuId, $depth + 1, $useResponsiveLabels, $language)
                     . '</ul>';
             }
 

@@ -1,7 +1,7 @@
 # MurCMS versioning and release process
 
 Дата: 2026-09-07  
-Статус: канонический versioning reference для MurCMS `0.4.2`
+Статус: канонический versioning reference для MurCMS `0.4.3`
 
 ## Canonical CMS version
 
@@ -14,7 +14,7 @@ root/murcms/app/version.php
 Текущая версия:
 
 ```text
-0.4.2
+0.4.3
 ```
 
 Bootstrap загружает это значение и публикует его как `MUR_CMS_VERSION`; Dashboard показывает ту же
@@ -94,5 +94,7 @@ HTTP regression suite.
 В каталоге каждого плагина находится расширяемый info.json: name, version, description; author, website, license факультативны. Менеджер читает JSON без исполнения plugin.php; отсутствующий, повреждённый, слишком большой или нестроковый metadata безопасно игнорируется. ID берётся из каталога.
 
 Git 41589d6 и текущие docs не подтверждают прежние независимые версии blocks, gallery, redirects, snippets, tags. Для blocks/gallery/redirects/tags впервые документирован baseline 1.0.0 в выпуске CMS 0.4.2; это назначение, а не утверждение об их прошлых релизах. Для Snippets принят baseline 1.0.0 до расширения API, а текущие snippets.render/registry и проверка языка документированы как 1.1.0. MurConsent остаётся 1.0.3, MurText integration 0.2.4 / core 0.2.0, BerryMur 1.0.0. Проверенная исходная Banerina имела VERSION 0.1.0; UI patch повышает её до 0.1.1.
+
+В 0.4.3 Tags `1.0.1` и Redirects `1.0.1` согласуют маршрутизацию с каноническими URL, а Snippets `1.2.0` добавляет совместимую системную позицию `system-header-actions`.
 
 Сборка полного релиза: scripts/build-release.ps1 -Commit HEAD. Скрипт требует чистых tracked файлов, экспортирует зафиксированный commit через git archive и строит все пакеты из snapshot, затем проверяет manifests и SHA-256. Локальные файлы, включая рабочие конфиги и site functions.php, в snapshot не включаются.

@@ -44,7 +44,11 @@ final class Renderer
 
         $body = $this->hooks->filter('content.home', $body, ['language' => $language]);
 
-        return $this->template->renderLayout($language, null, $body, SeoManager::homeMeta($this->seoConfig, $this->site, $this->languages, $language));
+        return $this->template->renderLayout($language, null, $body, SeoManager::homeMeta($this->seoConfig, $this->site, $this->languages, $language) + [
+            'route_type' => 'home',
+            'open_graph' => $this->openGraph($language, null, 'home'),
+            'canonical_path' => PublicUrl::home($language),
+        ]);
     }
 
     private function configuredBlockIds(string $kind, string $language): ?array
@@ -108,6 +112,9 @@ final class Renderer
             'title' => $document->meta['seo.title'] ?? $document->title(),
             'description' => $document->meta['seo.description'] ?? '',
             'og_image' => $document->meta['og.image'] ?? '',
+            'route_type' => 'document',
+            'open_graph' => $this->openGraph($document->language, $document, 'document', $this->activePagination),
+            'canonical_path' => PublicUrl::document($document),
         ], $this->activePagination);
     }
 
@@ -117,11 +124,21 @@ final class Renderer
         string $body,
         string $description = '',
         ?array $pagination = null,
+        ?string $canonicalPath = null,
     ): string
     {
+        if ($canonicalPath !== null && !PublicUrl::isCanonicalPath($canonicalPath)) {
+            throw new \InvalidArgumentException('Expected a canonical site-root path without query or fragment.');
+        }
+        if ($canonicalPath !== null && PublicUrl::redirect((string) ($_SERVER['REQUEST_URI'] ?? '/'), $canonicalPath, $this->hooks)) {
+            return '';
+        }
         return $this->template->renderLayout($language, null, $body, [
             'title' => $title,
             'description' => $description,
+            'route_type' => 'virtual',
+            'open_graph' => $this->openGraph($language, null, 'virtual', $pagination),
+            'canonical_path' => $canonicalPath ?? PublicUrl::requestPath((string) ($_SERVER['REQUEST_URI'] ?? '/')),
         ], $pagination);
     }
 
@@ -132,7 +149,14 @@ final class Renderer
         return $this->template->renderLayout($language, null, '<h1>404</h1><p>Page not found.</p>', [
             'title' => '404',
             'description' => '',
+            'route_type' => 'not_found',
+            'canonical_path' => null,
         ]);
+    }
+
+    private function openGraph(string $language, ?Document $document, string $routeType, ?array $pagination = null): array
+    {
+        return OpenGraph::metadata($this->seoConfig, $this->site, $this->languages, $this->content, $language, $document, $routeType, $pagination);
     }
 
     private function documentListing(Document $document): string
@@ -174,7 +198,7 @@ final class Renderer
                 'total_items' => $totalItems,
                 'per_page' => $perPage,
             ];
-            $pagination = $this->pagination($page, $totalPages);
+            $pagination = $this->pagination($page, $totalPages, PublicUrl::document($document));
         }
 
         $context = [
@@ -208,7 +232,7 @@ final class Renderer
         return $html . '</section>' . $pagination;
     }
 
-    private function pagination(int $currentPage, int $totalPages): string
+    private function pagination(int $currentPage, int $totalPages, string $path): string
     {
         if ($totalPages <= 1) {
             return '';
@@ -225,7 +249,7 @@ final class Renderer
         $previous = 0;
 
         if ($currentPage > 1) {
-            $items .= '<a class="pagination-direction" href="' . mur_escape($this->paginationUrl($currentPage - 1)) . '" rel="prev" aria-label="Previous page">‹</a>';
+            $items .= '<a class="pagination-direction" href="' . mur_escape(PublicUrl::withPagination($path, ['page' => $currentPage - 1])) . '" rel="prev" aria-label="Previous page">‹</a>';
         }
 
         foreach ($visible as $page) {
@@ -236,28 +260,21 @@ final class Renderer
             if ($page === $currentPage) {
                 $items .= '<span class="pagination-page is-current" aria-current="page">' . $page . '</span>';
             } else {
-                $items .= '<a class="pagination-page" href="' . mur_escape($this->paginationUrl($page)) . '">' . $page . '</a>';
+                $items .= '<a class="pagination-page" href="' . mur_escape(PublicUrl::withPagination($path, ['page' => $page])) . '">' . $page . '</a>';
             }
             $previous = $page;
         }
 
         if ($currentPage < $totalPages) {
-            $items .= '<a class="pagination-direction" href="' . mur_escape($this->paginationUrl($currentPage + 1)) . '" rel="next" aria-label="Next page">›</a>';
+            $items .= '<a class="pagination-direction" href="' . mur_escape(PublicUrl::withPagination($path, ['page' => $currentPage + 1])) . '" rel="next" aria-label="Next page">›</a>';
         }
 
         return '<nav class="pagination" aria-label="Pagination">' . $items . '</nav>';
     }
 
-    private function paginationUrl(int $page): string
-    {
-        $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-
-        return $page > 1 ? $path . '?page=' . $page : $path;
-    }
-
     private function listingItem(Document $item, string $view, bool $showImage, bool $showDescription): string
     {
-        $url = '/' . $item->language . '/' . $item->urlPath;
+        $url = PublicUrl::document($item);
         $title = mur_escape($item->title());
         $description = trim((string) ($item->meta['summary'] ?? $item->meta['description'] ?? $item->meta['seo.description'] ?? ''));
         $image = trim((string) ($item->meta['image'] ?? $item->meta['hero.image'] ?? $item->meta['og.image'] ?? ''));

@@ -17,6 +17,7 @@ return [
                 'show_breadcrumbs' => true,
                 'show_page_summary' => true,
                 'load_menu_js' => true,
+                'language_switch_direct' => false,
                 'footer_blocks' => true,
                 'footer_menu_enabled' => false,
                 'footer_menu_name' => 'footer',

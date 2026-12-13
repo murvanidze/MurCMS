@@ -47,9 +47,14 @@ final class SeoManager
         return $result;
     }
 
-    public function saveHomeMeta(array $home): void
+    public function saveHomeMeta(array $home, ?string $image = null): void
     {
-        $this->config['home'] = array_replace((array) ($this->config['home'] ?? []), $home);
+        foreach ($home as $language => $values) {
+            $this->config['home'][$language] = array_replace((array) ($this->config['home'][$language] ?? []), $values);
+        }
+        if ($image !== null) {
+            $this->config['open_graph']['image'] = $image;
+        }
         $this->writeConfig();
     }
 
@@ -109,7 +114,7 @@ final class SeoManager
         if (($settings['include_home'] ?? true) === true) {
             foreach (($this->languages['enabled'] ?? []) as $language) {
                 $urls[] = [
-                    'path' => '/' . (string) $language . '/',
+                    'path' => PublicUrl::home((string) $language),
                     'lastmod' => '',
                 ];
             }
@@ -119,7 +124,7 @@ final class SeoManager
             foreach (($this->languages['enabled'] ?? []) as $language) {
                 foreach ($this->content->published((string) $language) as $document) {
                     $urls[] = [
-                        'path' => '/' . (string) $language . '/' . $document->urlPath,
+                        'path' => PublicUrl::document($document),
                         'lastmod' => $this->documentLastmod($document),
                     ];
                 }
@@ -232,9 +237,12 @@ DirectoryIndex index.php
 </FilesMatch>
 
 <IfModule mod_headers.c>
-    Header always set X-Content-Type-Options "nosniff"
-    Header always set Referrer-Policy "strict-origin-when-cross-origin"
-    Header always set X-Frame-Options "SAMEORIGIN"
+    # PHP owns dynamic response policies (including stricter admin values).
+    # setifempty checks the always table; resp() checks the response table.
+    # Supply defaults only when neither table already contains the header.
+    Header always setifempty X-Content-Type-Options "nosniff" "expr=-z resp('X-Content-Type-Options')"
+    Header always setifempty Referrer-Policy "strict-origin-when-cross-origin" "expr=-z resp('Referrer-Policy')"
+    Header always setifempty X-Frame-Options "SAMEORIGIN" "expr=-z resp('X-Frame-Options')"
 
     <FilesMatch "\.(css|js|mjs|svg|jpg|jpeg|png|gif|webp|avif|ico|woff2?)$">
         Header set Cache-Control "public, max-age=31536000, immutable"

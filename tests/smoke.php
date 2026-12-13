@@ -388,7 +388,7 @@ try {
     $check(strpos($listingHtml, 'class="content-list content-list-cards"') < strpos($listingHtml, '<p>After</p>'), 'List shortcode did not render before following text.');
     $check(str_contains($listingHtml, '<article class="page-article">'), 'Document output is missing its article landmark.');
     $check(str_contains($listingHtml, '<div class="page-content"><p>Intro</p>'), 'Document body is missing its page-content wrapper.');
-    $check(str_contains($listingHtml, '<nav id="site-nav" class="site-nav" aria-label="Main menu">'), 'Primary navigation landmark is missing or unlabeled.');
+    $check(str_contains($listingHtml, '<nav id="site-nav" class="site-nav" aria-label="Главное меню">'), 'Primary navigation landmark is missing or not localized.');
     $check(substr_count($listingHtml, '<main ') === 1, 'Document output must contain exactly one main landmark.');
     $check(strpos($listingHtml, 'Disclaimer block') < strpos($listingHtml, 'class="footer-menu"'), 'Footer menu was not inserted after the configured preceding block.');
     $check(strpos($listingHtml, 'class="footer-menu"') < strpos($listingHtml, 'Copyright block'), 'Footer menu was not inserted before the configured following block.');
@@ -1197,12 +1197,12 @@ try {
     $check(str_contains($snippetEditorHtml, 'data-smoke-editor="snippet" data-smoke-textarea="body"'), 'admin.editor_tools is missing from the snippet editor.');
     $_GET = ['tab' => 'system'];
     $snippetEditorHtml = (string) $snippetEditorMethod->invoke($adminRouter, 'GET', $adminUser);
-    $check(substr_count($snippetEditorHtml, 'data-system-snippet=') === 11 && str_contains($snippetEditorHtml, 'aria-label="Область системных snippets"'), 'System snippet registry is not scope-aware or does not contain 11 positions.');
+    $check(substr_count($snippetEditorHtml, 'data-system-snippet=') === 12 && str_contains($snippetEditorHtml, 'aria-label="Область системных snippets"'), 'System snippet registry is not scope-aware or does not contain 12 positions.');
     foreach (['system-header-before', 'system-header-after', 'system-main-before', 'system-main-after'] as $systemSnippetName) {
         $check(str_contains($snippetEditorHtml, 'data-system-snippet="' . $systemSnippetName . '"'), "System snippet registry is missing {$systemSnippetName}.");
     }
     $systemSnippetDescriptions = new ReflectionMethod(AdminRouter::class, 'systemSnippetDescriptions');
-    $check(count((array) $systemSnippetDescriptions->invoke($adminRouter)) === 11, 'System snippet description registry does not contain exactly 11 positions.');
+    $check(count((array) $systemSnippetDescriptions->invoke($adminRouter)) === 12, 'System snippet description registry does not contain exactly 12 positions.');
 
     $registryGlobalFile = mur_path('snippets/system-main-after.mur.md');
     $registryLocalFile = mur_path('snippets/ro/system-main-after.mur.md');

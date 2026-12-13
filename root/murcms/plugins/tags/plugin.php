@@ -9,6 +9,7 @@ if (!defined('MUR_CMS_BOOTSTRAPPED')) {
 use Mur\Core\Document;
 use Mur\Core\PluginContext;
 use Mur\Core\Renderer;
+use Mur\Core\PublicUrl;
 use Mur\Core\Slugger;
 
 return static function (PluginContext $context): void {
@@ -142,24 +143,25 @@ return static function (PluginContext $context): void {
         {
             $segments = $routeContext['segments'] ?? [];
 
-            if (!is_array($segments) || ($segments[0] ?? '') !== 'tag' || !isset($segments[1])) {
+            if (!is_array($segments) || ($segments[0] ?? '') !== 'tag' || count($segments) !== 2) {
                 return $html;
             }
 
             $language = (string) ($routeContext['language'] ?? $this->context->languages['default'] ?? '');
-            $slug = preg_replace('/[^a-z0-9_-]+/', '', strtolower((string) $segments[1])) ?? '';
+            $slug = strtolower((string) $segments[1]);
             $renderer = $routeContext['renderer'] ?? null;
 
-            if ($slug === '' || !$renderer instanceof Renderer) {
+            if (preg_match('/^[a-z0-9_-]+$/D', $slug) !== 1 || !$renderer instanceof Renderer) {
                 return $html;
             }
 
             $tag = $this->tagBySlug($language, $slug);
 
             if ($tag === null) {
-                return $renderer->renderNotFound($language);
+                return $html;
             }
 
+            $path = $this->tagUrl($language, $slug);
             $documents = $this->documentsByTag($language, $slug);
             $count = count($documents);
             $this->used = true;
@@ -172,16 +174,16 @@ return static function (PluginContext $context): void {
                 $body .= '<p>Опубликованных материалов с этой меткой пока нет.</p>';
                 $seo = $this->tagSeo($language, $tag, 0, 1);
 
-                return $renderer->renderVirtualPage($language, $seo['title'], $body, $seo['description']);
+                return $renderer->renderVirtualPage($language, $seo['title'], $body, $seo['description'], null, $path);
             }
 
-            [$documents, $pagination, $paginationMeta] = $this->paginate($documents);
+            [$documents, $pagination, $paginationMeta] = $this->paginate($documents, $path);
             $seo = $this->tagSeo($language, $tag, $count, (int) ($paginationMeta['page'] ?? 1));
             $body .= '<section class="content-list content-list-titles" aria-label="' . mur_escape($heading) . '">';
 
             foreach ($documents as $document) {
                 $description = trim((string) ($document->meta['summary'] ?? $document->meta['description'] ?? $document->meta['seo.description'] ?? ''));
-                $body .= '<article class="content-list-item"><div class="content-list-body"><h2 class="content-list-title"><a href="/' . mur_escape($document->language . '/' . $document->urlPath) . '">' . mur_escape($document->title()) . '</a></h2>';
+                $body .= '<article class="content-list-item"><div class="content-list-body"><h2 class="content-list-title"><a href="' . mur_escape(PublicUrl::document($document)) . '">' . mur_escape($document->title()) . '</a></h2>';
                 if ($description !== '') {
                     $body .= '<p class="content-list-description">' . mur_escape($description) . '</p>';
                 }
@@ -190,7 +192,7 @@ return static function (PluginContext $context): void {
 
             $body .= '</section>' . $pagination;
 
-            return $renderer->renderVirtualPage($language, $seo['title'], $body, $seo['description'], $paginationMeta);
+            return $renderer->renderVirtualPage($language, $seo['title'], $body, $seo['description'], $paginationMeta, $path);
         }
 
         public function sitemap(array $urls): array
@@ -202,7 +204,7 @@ return static function (PluginContext $context): void {
             foreach (($this->context->languages['enabled'] ?? []) as $language) {
                 foreach ($this->allTags((string) $language) as $tag) {
                     $urls[] = [
-                        'path' => '/' . $language . '/tag/' . $tag['slug'],
+                        'path' => $this->tagUrl((string) $language, $tag['slug']),
                         'lastmod' => '',
                     ];
                 }
@@ -530,7 +532,7 @@ return static function (PluginContext $context): void {
             return implode(', ', array_values($labels));
         }
 
-        private function paginate(array $documents): array
+        private function paginate(array $documents, string $path): array
         {
             $perPage = max(1, min(100, (int) ($this->config['pages']['per_page'] ?? 20)));
             $total = count($documents);
@@ -548,11 +550,10 @@ return static function (PluginContext $context): void {
                 return [$documents, '', $meta];
             }
 
-            $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
             $items = '';
 
             for ($i = 1; $i <= $totalPages; $i++) {
-                $url = $i > 1 ? $path . '?page=' . $i : $path;
+                $url = PublicUrl::withPagination($path, ['page' => $i]);
                 $items .= $i === $page
                     ? '<span class="pagination-page is-current" aria-current="page">' . $i . '</span>'
                     : '<a class="pagination-page" href="' . mur_escape($url) . '">' . $i . '</a>';

@@ -1,7 +1,7 @@
 # MurCMS installation and update
 
 Дата: 2026-09-07  
-Статус: каноническая инструкция для MurCMS `0.4.2`
+Статус: каноническая инструкция для MurCMS `0.4.3`
 
 Этот документ владеет требованиями к окружению, моделью `*.dist.php`/runtime-конфигов,
 writable paths и update-safe процедурой. Короткий сценарий первого запуска находится в
@@ -120,6 +120,41 @@ Admin assets MurText поставляются только через `murcms/as
 MurConsent `1.0.3` использует `data/config/murconsent.php` и может предварительно мигрировать legacy
 `data/config/privacy-consent.php`, если новый runtime config ещё не создан.
 
+### Совместимость frontend-тем при обновлении
+
+Цветовая схема — слой CSS поверх общего frontend-шаблона, а не независимый шаблон.
+Перед обновлением дополнительно сохраните `murcms/templates/` (в том числе пользовательские
+`themes/{scheme}/` и локальные изменения штатных схем), а также `data/templates/`, если в нём
+есть site-specific `functions.php`. Сравните локальный код с исходным релизом. При наложении
+update-пакета не удаляйте каталоги пользовательских схем; файлы с совпадающими путями в
+штатных схемах могут быть перезаписаны. Локальные изменения штатных схем переносите осознанно,
+по возможности в отдельную схему или update-safe CSS. Не используйте зеркальную синхронизацию
+с удалением отсутствующих в пакете файлов.
+
+### Обновление с 0.4.2 до 0.4.3
+
+Для обновления используйте `MurCMS-0.4.3-update.zip`, для чистой установки — `MurCMS-0.4.3-root.zip`. Полная документация поставляется в `docs.zip`. Сводка изменений приведена в [релизе 0.4.3](releases/0.4.3.md).
+
+- Сохраняйте рабочие `theme.php`, `languages.php`, `seo.php`, `plugins.php`, snippets и меню.
+  Новые настройки необязательны: `language_switch_direct=false`, пустые OG-изображение и локали.
+  Существующее `og.image` в документах теперь также может попасть в Open Graph; проверьте превью.
+- Обновляйте `DefaultTemplate.php`, `assets/critical.css`, `assets/app.css` и `assets/menu.js`
+  согласованно. Сохраните локальные изменения через merge; не оставляйте смесь старого JS и нового CSS.
+  Штатные URL CSS/JS версионируются по mtime; проверьте новые версии URL и сбросьте внешние кеши
+  HTML/ассетов при необходимости.
+- `.htaccess` действующего сайта не заменяйте автоматически. Перенесите только исправленные
+  три security directives из `_manual-review/root/.htaccess` официального update-пакета,
+  сохранив собственные правила домена, HTTPS, redirects и защиты. Проверьте реальные headers
+  frontend/admin/статических ответов после применения. Серверный fallback не исправляет произвольные
+  дубли, внесённые reverse proxy/hosting overrides.
+- Проверьте пользовательские правила Redirects на конфликт с каноническими адресами, в частности
+  правила, добавляющие конечный слеш внутренним страницам. Новые OG-настройки не требуют удаления
+  существующих `system-head` tags до проверки результата. Проверьте, не существовал ли ранее
+  пользовательский сниппет с новым зарезервированным именем `system-header-actions`.
+- Выполните браузерную приёмку каждой реально используемой темы (см. [checklist](prerelease-checklist.md)).
+  Успешная серверная проверка не подтверждает отсутствие визуальных регрессий.
+
+
 ## 7. Assets конкретного сайта
 
 Reusable template code находится в:
@@ -155,6 +190,6 @@ root/uploads/murcms-custom/{template}/custom.css
 Этот documentation/root package сам по себе не гарантирует наличие `scripts/test.ps1`,
 `tests/smoke.php` или build scripts, поэтому их отсутствие нельзя трактовать как ошибку установки.
 
-## Updating to 0.4.2
+## История миграций: обновление до 0.4.2
 
 Use MurCMS-0.4.2-update.zip for an existing site and MurCMS-0.4.2-root.zip only for a new installation. Overlay the contents of root/ into the document root. Preserve all runtime data/config, content, uploads/custom CSS, data/templates/*/functions.php and .htaccess. New seo.dist.php enables sitemap lastmod only for new sites; keep the existing seo.php choice and enable it explicitly in SEO → Sitemap if desired. Home SEO adds an optional home[language][title|description] map to seo.php. No bulk content migration is required. Updated_at is created on first editor save if missing. Banerina is installed separately; existing installations keep their working plugins.php and Banerina runtime data. To enable the newly bundled BerryMur on an existing site, use plugin management.

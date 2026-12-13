@@ -224,6 +224,7 @@ return static function (PluginContext $context): void {
         'layout.body_start' => 'system-body-start',
         'layout.header_before' => 'system-header-before',
         'layout.header_after' => 'system-header-after',
+        'layout.header_actions' => 'system-header-actions',
         'layout.main_before' => 'system-main-before',
         'layout.body_end' => 'system-body-end',
         'layout.content_start' => 'system-content-start',
