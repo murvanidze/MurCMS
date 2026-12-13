@@ -140,8 +140,15 @@ function New-PackZip {
     try {
         foreach ($file in $files) {
             $source = Join-Path $Paths.PackDir $file
-            $entry = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $source, $file, [IO.Compression.CompressionLevel]::Optimal)
+            $entry = $zip.CreateEntry($file, [IO.Compression.CompressionLevel]::Optimal)
             $entry.LastWriteTime = $Timestamp.ToUniversalTime()
+            $inputStream = [IO.File]::OpenRead($source)
+            try {
+                $outputStream = $entry.Open()
+                try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose() }
+            } finally {
+                $inputStream.Dispose()
+            }
         }
     } finally {
         $zip.Dispose()
