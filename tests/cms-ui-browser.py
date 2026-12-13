@@ -93,12 +93,19 @@ class Suite:
         self.settings(direct=True,langs=('ru',));ctx,p,errors=self.page();assert p.locator('.language-menu-list a').count()==1;ctx.close()
         self.settings(direct=True);ctx,p,errors=self.page(path='/ru/category/company');assert p.locator('.language-direct').get_attribute('href')=='/ro/';ctx.close()
         # The mobile toggle can lose focus as CSS hides it before the JS resize event.
+        ru.write_text(ru.read_text().replace('Информация о проекте | | |', 'Информация о проекте | menu-mega | |'))
         self.settings(); ctx,p,errors=self.page(width=760)
         toggle=p.locator('.site-menu-toggle'); toggle.focus()
         p.set_viewport_size({'width':761,'height':800})
         p.wait_for_function("document.querySelector('#site-nav').contains(document.activeElement)")
+        mega=p.locator('#site-nav .menu-mega')
+        mega.locator(':scope > .site-menu-row > a').focus()
+        panel=mega.locator(':scope > ul').bounding_box()
+        assert panel and panel['x'] >= -1 and panel['x'] + panel['width'] <= 762, panel
+        p.keyboard.press('Escape')
         p.set_viewport_size({'width':760,'height':800})
         p.wait_for_function("document.querySelector('.site-header').classList.contains('is-menu-open')")
+        p.keyboard.press('Escape'); self.focused(p,mega.locator(':scope > .site-menu-row > .submenu-toggle'))
         p.keyboard.press('Escape'); self.focused(p,toggle); assert not errors,errors; ctx.close()
         # Missing menu still allows language dropdown.
         self.settings();ru.unlink();ctx,p,errors=self.page();assert p.locator('.site-menu-toggle').count()==0;p.locator('button.language-toggle').click();assert p.locator('.language-menu-list').is_visible();assert not errors,errors;ctx.close()

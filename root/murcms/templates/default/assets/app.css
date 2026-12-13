@@ -1037,6 +1037,12 @@ h3 {
   .site-header .site-nav > .site-menu {
     flex-wrap: wrap;
   }
+  .site-header.is-menu-ready .site-menu > .menu-mega > ul {
+    width: min(920px, 100%);
+    min-width: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+    overflow-wrap: anywhere;
+  }
   .site-header.is-menu-ready .site-nav .site-menu li.is-submenu-dismissed > ul {
     display: none;
   }
